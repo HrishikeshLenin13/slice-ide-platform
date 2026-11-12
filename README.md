@@ -4,7 +4,7 @@ Python backend building blocks for dependency-aware code-context slicing. This r
 
 ## Implemented
 
-- Python AST symbol parsing and dependency-graph construction.
+- Python AST symbol parsing and dependency-graph construction. Pass a `diagnostics` list to `PythonParser.parse_repo` to collect per-file errors without writing to stdout. Syntax errors include one-based `line` and `column` fields and end positions when the parser supplies them.
 - Configurable callee/caller traversal depths, including zero-depth slices.
 - Type/global references, source rendering, and static soundness diagnostics.
 - `SliceResult.to_dict()` returns an independent, JSON-serializable report for future IDE clients.

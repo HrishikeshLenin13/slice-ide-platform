@@ -185,7 +185,17 @@ class PythonParser:
                 all_symbols.update(symbols)
             except Exception as e:
                 if diagnostics is not None:
-                    diagnostics.append({"file":fp,"kind":type(e).__name__,"message":str(e)})
+                    diagnostic = {"file": fp, "kind": type(e).__name__, "message": str(e)}
+                    if isinstance(e, SyntaxError):
+                        for key, position in (
+                            ("line", e.lineno),
+                            ("column", e.offset),
+                            ("end_line", e.end_lineno),
+                            ("end_column", e.end_offset),
+                        ):
+                            if position is not None and position > 0:
+                                diagnostic[key] = position
+                    diagnostics.append(diagnostic)
                 else:
                     print(f"Warning: failed to parse {fp}: {e}")
         
