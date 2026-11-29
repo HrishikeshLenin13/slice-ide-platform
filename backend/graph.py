@@ -105,6 +105,34 @@ class RepoGraph:
 
         return resolve_name
 
+    def _resolve_imported_attribute(
+        self, module: str, callee: ast.Attribute, local_names: Set[str]
+    ) -> Optional[str]:
+        """Resolve a statically named attribute chain rooted in an import binding."""
+        attributes: List[str] = []
+        root: ast.AST = callee
+        while isinstance(root, ast.Attribute):
+            attributes.append(root.attr)
+            root = root.value
+        if not isinstance(root, ast.Name) or root.id in local_names:
+            return None
+        if f"{module}.{root.id}" in self.symbols:
+            return None
+        mod_info = self.modules[module]
+        imported = mod_info.import_map.get(root.id)
+        if imported is None:
+            return None
+        target = ".".join([imported, *reversed(attributes)])
+        symbol = self.symbols.get(target)
+        if not symbol or symbol.kind not in ("function", "method", "class"):
+            return None
+        # A bound package is not evidence that every indexed submodule was loaded.
+        # Named imports can refer to a class defined in an ancestor module.
+        if symbol.module != imported and not imported.startswith(symbol.module + "."):
+            if symbol.module not in mod_info.loaded_modules:
+                return None
+        return target
+
     def _class_owner(self, sym: Symbol) -> Optional[Symbol]:
         """Get the class that owns a method."""
         if sym.kind != "method":
@@ -191,8 +219,12 @@ class RepoGraph:
                             else:
                                 sym.unresolved_calls.add(f"{callee.value.id}.{callee.attr}")
                         else:
-                            name_hint = getattr(callee.value, "id", "<expr>")
-                            sym.unresolved_calls.add(f"{name_hint}.{callee.attr}")
+                            target_id = self._resolve_imported_attribute(
+                                sym.module, callee, local_names
+                            )
+                            if target_id is None:
+                                name_hint = getattr(callee.value, "id", "<expr>")
+                                sym.unresolved_calls.add(f"{name_hint}.{callee.attr}")
 
                     if target_id:
                         target_sym = self.symbols[target_id]

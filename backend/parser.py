@@ -38,6 +38,7 @@ class ModuleInfo:
     source: str
     import_map: Dict[str, str] = field(default_factory=dict)
     star_imports: List[str] = field(default_factory=list)
+    loaded_modules: set[str] = field(default_factory=set)
 
 
 def imported_module_name(module, file_path, node):
@@ -122,10 +123,19 @@ class PythonParser:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     local = alias.asname or alias.name.split(".")[0]
-                    mod_info.import_map[local] = alias.name
+                    # Dotted imports without an alias bind the top-level package.
+                    mod_info.import_map[local] = alias.name if alias.asname else local
+                    parts = alias.name.split(".")
+                    mod_info.loaded_modules.update(
+                        ".".join(parts[:length]) for length in range(1, len(parts) + 1)
+                    )
             elif isinstance(node, ast.ImportFrom):
                 if (target_module := imported_module_name(module, file_path, node)) is None:
                     continue
+                parts = target_module.split(".")
+                mod_info.loaded_modules.update(
+                    ".".join(parts[:length]) for length in range(1, len(parts) + 1)
+                )
                 if any(a.name == "*" for a in node.names):
                     mod_info.star_imports.append(target_module)
                     continue
