@@ -20,18 +20,31 @@ python3 -m unittest discover -s tests -v
 
 Run this command from the repository root. Optional service dependencies are listed in `backend/requirements.txt`; the core tests do not require a web server.
 
-## Integration example
+## Inspect a repository
+
+```sh
+python3 -m backend /path/to/python/repo
+python3 -m backend /path/to/python/repo --target package.module.function
+```
+
+The first command lists dotted symbol IDs. The second emits a JSON dependency
+slice. Both include per-file parse diagnostics in the JSON, and an unknown
+target exits with status 1.
+
+## Python integration
 
 ```python
 import json
+from backend.graph import RepoGraph
+from backend.parser import PythonParser
 from backend.slicer import slice_for
 
-# graph is a backend.graph.RepoGraph built from parsed Python modules.
-# result = slice_for(graph, 'package.module.function', callee_depth=2)
-# print(json.dumps(result.to_dict(), indent=2))
+diagnostics = []
+modules, symbols = PythonParser.parse_repo("/path/to/python/repo", diagnostics)
+graph = RepoGraph(modules, symbols)
+result = slice_for(graph, "package.module.function", callee_depth=2)
+print(json.dumps(result.to_dict(), indent=2))
 ```
-
-The commented lines require a populated graph and a real symbol ID; they are an integration sketch, not a server quickstart.
 
 ## Limits and next steps
 
