@@ -78,18 +78,14 @@ class PythonParser:
         return ".".join(parts) if parts else os.path.splitext(os.path.basename(file_path))[0]
 
     @staticmethod
-    def _get_source_segment(source_lines: List[str], node: ast.AST) -> str:
-        """Extract source code for a node."""
-        try:
-            seg = ast.get_source_segment("\n".join(source_lines), node)
-            if seg is not None:
-                return seg
-        except Exception:
-            pass
-        # Fallback: slice by line numbers
+    def _get_source_segment(source: str, node: ast.AST) -> str:
+        """Extract a node using the same physical lines the parser saw."""
+        seg = ast.get_source_segment(source, node)
+        if seg is not None:
+            return seg
         start = getattr(node, "lineno", 1) - 1
-        end = getattr(node, "end_lineno", start + 1)
-        return "\n".join(source_lines[start:end])
+        end = getattr(node, "end_lineno", None) or start + 1
+        return "\n".join(source.split("\n")[start:end])
 
     @staticmethod
     def discover_py_files(repo_root: str) -> List[str]:
@@ -113,7 +109,6 @@ class PythonParser:
         
         tree = ast.parse(source, filename=file_path)
         module = PythonParser._module_name_for(repo_root, file_path)
-        lines = source.splitlines()
 
         mod_info = ModuleInfo(module=module, file_path=file_path, tree=tree, source=source)
         symbols: Dict[str, Symbol] = {}
@@ -150,14 +145,14 @@ class PythonParser:
                 symbols[sid] = Symbol(
                     id=sid, kind="function", module=module, file_path=file_path,
                     qualname=node.name, lineno=node.lineno, end_lineno=node.end_lineno or node.lineno,
-                    source=PythonParser._get_source_segment(lines, node), node=node,
+                    source=PythonParser._get_source_segment(source, node), node=node,
                 )
             elif isinstance(node, ast.ClassDef):
                 sid = f"{module}.{node.name}"
                 symbols[sid] = Symbol(
                     id=sid, kind="class", module=module, file_path=file_path,
                     qualname=node.name, lineno=node.lineno, end_lineno=node.end_lineno or node.lineno,
-                    source=PythonParser._get_source_segment(lines, node), node=node,
+                    source=PythonParser._get_source_segment(source, node), node=node,
                 )
                 # Extract methods
                 for item in node.body:
@@ -167,7 +162,7 @@ class PythonParser:
                             id=mid, kind="method", module=module, file_path=file_path,
                             qualname=f"{node.name}.{item.name}", lineno=item.lineno,
                             end_lineno=item.end_lineno or item.lineno,
-                            source=PythonParser._get_source_segment(lines, item), node=item,
+                            source=PythonParser._get_source_segment(source, item), node=item,
                         )
             elif isinstance(node, (ast.Assign, ast.AnnAssign)):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -177,7 +172,7 @@ class PythonParser:
                         symbols[sid] = Symbol(
                             id=sid, kind="global", module=module, file_path=file_path,
                             qualname=binding_name, lineno=node.lineno, end_lineno=node.end_lineno or node.lineno,
-                            source=PythonParser._get_source_segment(lines, node), node=node,
+                            source=PythonParser._get_source_segment(source, node), node=node,
                         )
 
         return mod_info, symbols
